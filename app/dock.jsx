@@ -1,7 +1,7 @@
 'use client'
 import {useState} from 'react'
-import {ArrowDownToLine,Settings,Plus,AlertTriangle,AppWindow} from 'lucide-react'
-import {sound} from './sound'
+import {ArrowDownToLine,Settings,Plus,AlertTriangle,AppWindow,Music2} from 'lucide-react'
+import {clickEffect} from './sound'
 
 const key='application/x-castle-index'
 const labelOf=(slot,i)=>slot ? slot.label+(slot.missing?' · 경로 다시 지정':'') : (i+1)+'번 칸 · 앱 등록'
@@ -13,7 +13,7 @@ function Icon({slot}){
   if(!slot)return <Plus className="empty" strokeWidth={1.1}/>
   if(slot.missing)return <AlertTriangle className="lost"/>
   if(slot.kind==='settings')return <Settings className="gear" strokeWidth={2.25}/>
-  if(slot.kind==='folders')return <img className="lute" src="/biwa.svg" alt="" draggable={false}/>
+  if(slot.kind==='folders')return <img className="quickDoor" src="/quick-door.svg" alt="" draggable={false}/>
   if(slot.kind==='dir')return <span className="paper"><i/><span>{slot.label==='다운로드'?<ArrowDownToLine strokeWidth={2}/>:<b/>}</span></span>
   if(slot.icon)return <img src={slot.icon} alt="" draggable={false}/>
   return <AppWindow className="gear"/>
@@ -28,7 +28,7 @@ export function Dock({state,call,preview=false,localPanel=false,togglePanel}){
   const [hover,setHover]=useState(null)
   const [target,setTarget]=useState(-1)
   const [source,setSource]=useState(-1)
-  const {scale,transparency,sound:music}=state.appearance
+  const {scale,transparency}=state.appearance
   const mode=state.profile==='auto'?state.detected:state.profile
   const opened=preview?localPanel:state.panel
   function reset(){setSource(-1);setTarget(-1);setHover(null)}
@@ -45,7 +45,7 @@ export function Dock({state,call,preview=false,localPanel=false,togglePanel}){
     reset()
   }
   function click(s,i){
-    if(music&&s&&!s.missing&&(s.kind!=='folders'||!opened))sound('strings')
+    if(s&&!s.missing)clickEffect(state.appearance)
     if(s?.kind==='folders'){
       if(preview){togglePanel();return}
     }
@@ -66,7 +66,13 @@ export function Dock({state,call,preview=false,localPanel=false,togglePanel}){
           <span className="glyph"><Icon slot={s}/></span>
           <span className="film"/><Corner/><Corner right/><i className="pin"/>
       </button>)}
-      <Lamp/>
+      {preview||!call?<Lamp/>:<button type="button" className="musicCap" aria-label="배경음악과 효과음 패널"
+        aria-expanded={!!state.musicOpen} data-playing={!!state.musicPlaying} title="배경음악과 비파음 조절"
+        onClick={()=>{clickEffect(state.appearance);call('musicPanel')}}>
+          <span className="musicCapDial" aria-hidden><Music2 strokeWidth={1.65}/></span>
+          <span className="musicCapText" aria-hidden>소리</span>
+          <span className="musicCapLamp" aria-hidden/>
+        </button>}
     </div>
   </div>
 }

@@ -2,6 +2,8 @@
 import {useEffect,useState,useCallback} from 'react'
 import dynamic from 'next/dynamic'
 import {Dock} from './dock'
+import {AudioControls} from './audio-controls'
+import {prepareSound} from './sound'
 
 const SettingsView=dynamic(()=>import('./settings-view'))
 const RoomPanel=dynamic(()=>import('./room-panel').then(module=>module.RoomPanel))
@@ -43,10 +45,17 @@ export default function Page(){
   },[call,state?.canUndo])
   const closePanel=useCallback(()=>call('hide'),[call])
   const loaded=!!state
+  const soundEnabled=state?.appearance.sound
+  useEffect(()=>{
+    if(soundEnabled)prepareSound()
+  },[soundEnabled])
   useEffect(()=>{if(loaded)call('ready')},[loaded,call])
   if(!view)return null
   if(!state)return <p className="boot">{error?.text||(!window.castle?'무한성 앱에서 설정을 열어 주세요.':'')}</p>
   if(view==='dock')return <Dock state={state} call={call}/>
+  if(view==='musicPanel')return <div className="musicPopup" style={{'--music-pin':(state.musicPointer*100)+'%'}}>
+    <AudioControls state={state} call={call} popover/>
+  </div>
   if(view==='panel')return <RoomPanel state={state} call={call} close={closePanel}/>
   return <SettingsView state={state} call={call} error={error}/>
 }

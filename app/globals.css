@@ -102,9 +102,9 @@ h3{font-size:14px;letter-spacing:.015em;white-space:nowrap}
 .paper>span{background:var(--rice),linear-gradient(120deg,#ffc56e,#ffda8a,#c87128)}
 .cell.special{background:radial-gradient(ellipse at 50% 54%,#a53a13,#45100a 88%)}
 .cell.special .glyph{inset:3% 9%}
-.glyph .lute{width:100%;height:100%;filter:drop-shadow(1px 2px 2px #290803bf)}
-.special:hover .lute,.special.lit .lute{transform:rotate(-6deg)}
-.lute{transition:transform .19s}
+.glyph .quickDoor{width:100%;height:100%;filter:drop-shadow(1px 2px 2px #290803bf)}
+.special:hover .quickDoor,.special.lit .quickDoor{transform:translateY(-1px) scale(1.06)}
+.quickDoor{transition:transform .19s}
 .cell .film{overflow:hidden}
 .cell .film:before{background:radial-gradient(ellipse at var(--mx,50%) var(--my,50%),#ffefbc88,transparent 54%);opacity:0;transition:opacity .22s}
 .cell:hover .film:before{opacity:.82}
@@ -156,3 +156,87 @@ h3{font-size:14px;letter-spacing:.015em;white-space:nowrap}
   .titlebar{position:sticky;top:0;z-index:20;min-height:34px}.tip{gap:4px}
 }
 
+
+.audioSettings{display:grid;gap:6px;padding:0 0 9px}
+.audioCard{display:grid;grid-template-columns:42px minmax(90px,1fr) 38px minmax(140px,1.8fr);align-items:center;gap:13px;min-height:56px;padding:6px 12px;border:1px solid #785033;border-radius:6px;background:linear-gradient(110deg,#3c2418,#21140e 65%);color:#fff0d3}
+.audioCover{display:grid;place-items:center;width:38px;height:38px;border:1px solid #ad7743;border-radius:4px;background:#21140e;color:#ffd591}
+.audioCover.music{background:#21140e url('/castle-night.jpg') 28% 36%/220% auto}
+.audioCover.effect{background:radial-gradient(at 45% 30%,#5d3520,#24140b)}
+.audioTitle{display:flex;flex-direction:column;line-height:1.2;gap:3px}
+.audioTitle span{font-size:11px;color:#d5ab7a}
+.audioTitle strong{font-size:15px;color:#ffe9c5}
+.audioAction{width:32px;height:32px;border-radius:50%;color:#331b0c;background:linear-gradient(#ffe1a2,#dfa451);box-shadow:inset 0 0 0 1px #ffe1a2}
+.audioAction[aria-checked=false]{color:#f1c28b;background:#341e12;box-shadow:inset 0 0 0 1px #96643c}
+.audioRange{padding-left:12px;border-left:1px solid #683f26}
+.audioRange span{font-size:12px}
+.audioError{grid-column:2/-1;color:#ffad83}
+.musicCap {
+  flex: 0 0 max(40px, 8cqw);
+  height: 86%;
+  margin-inline: .65cqw .35cqw;
+  align-self: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3%;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #9c673b;
+  border-radius: 5px;
+  background: repeating-linear-gradient(130deg, #a56c3712 0 1px, transparent 1px 5px),
+    linear-gradient(155deg, #4b2b1c, #26120c 70%);
+  color: #f2cf94;
+  box-shadow: inset 0 0 0 2px #230d08, inset 0 0 0 3px #b67e433e;
+  transition: border-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.musicCapDial {
+  display: grid;
+  place-items: center;
+  width: clamp(22px, 4.6cqw, 50px);
+  aspect-ratio: 1;
+  border: 1px solid #ba844fc9;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, #6b4527, #321a0f 70%);
+  box-shadow: 0 2px 4px #190803, inset 0 0 0 2px #f7bd7f20;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.musicCapDial svg {width: 59%; height: auto;}
+.musicCapText {font-size: clamp(10px, 1.22cqw, 13px); line-height: 1.3; letter-spacing: .08em;}
+.musicCapLamp {
+  position: absolute;
+  top: 9%;
+  right: 10%;
+  width: clamp(4px, .64cqw, 7px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #492e24;
+  box-shadow: 0 0 0 1px #c99b625c;
+}
+.musicCap[data-playing=true] .musicCapLamp {
+  background: #ffcb7b;
+  box-shadow: 0 0 0 1px #efab56, 0 0 6px #fba950bd;
+}
+.musicCap:where(:hover, :focus-visible), .musicCap[aria-expanded=true] {
+  border-color: #ffd393;
+  color: #fff2cf;
+  box-shadow: inset 0 0 0 2px #31160c, inset 0 0 14px #e394454d;
+}
+.musicCap:where(:hover, :focus-visible) .musicCapDial {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 5px #190803, inset 0 0 7px #ffc1785c;
+}
+.musicCap:active .musicCapDial, .musicCap[aria-expanded=true] .musicCapDial {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 5px #170603, 0 0 6px #f5a24c54;
+}
+@media(prefers-reduced-motion:reduce){
+  .musicCap, .musicCapDial {transition: none;}
+  .musicCap .musicCapDial {transform: none;}
+}
+.musicPopup{display:grid;grid-template-rows:1fr 1fr;gap:6px;height:100%;position:relative;padding-bottom:11px}
+.musicPopup:after{content:'';position:absolute;bottom:0;left:var(--music-pin,85%);transform:translateX(-50%);width:0;height:0;border-inline:10px solid transparent;border-top:11px solid #b78650;pointer-events:none}
+.audioPopoverCard{height:100%;grid-template-columns:42px 1fr 32px;gap:6px 12px;align-content:center;border-color:#b78650;background:linear-gradient(120deg,#392217,#1b100b)}
+.audioPopoverCard .audioCover{grid-row:span 2}
+.audioPopoverCard .audioRange{grid-column:2/-1;padding-left:0;border-left:0}
+.audioPopoverCard .audioRange input{height:21px}
+@media(max-height:640px){.settings{overflow:auto}.settings .scene{min-height:172px}.audioCard{min-height:48px}.audioCover{width:32px;height:32px}}
+@media(max-width:550px){.audioCard{gap:8px;grid-template-columns:32px 66px 32px minmax(105px,1fr)}.audioPopoverCard{grid-template-columns:32px 1fr 32px}.audioRange{padding-left:5px}}

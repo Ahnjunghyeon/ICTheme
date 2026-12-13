@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('castle',{
   appearance:(key,value)=>call('appearance',key,value),
   profile:value=>call('profile',value),
   apply:()=>call('apply'),
+  musicPanel:()=>call('musicPanel'),
+  musicPlayback:value=>call('musicPlayback',value),
   loginStartup:value=>call('loginStartup',value),
   backgroundSettings:()=>call('backgroundSettings'),
   restore:()=>call('restore'),

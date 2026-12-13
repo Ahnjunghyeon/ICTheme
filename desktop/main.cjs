@@ -19,13 +19,13 @@ const detected=process.platform==='win32'?detect(os.release()):'10'
 const windows=process.platform==='win32'
 const loginLaunch=windows&&process.argv.includes(loginFlag)
 const startup=windows?startupShortcut({
-  appData:app.getPath('appData'),root,shell,
+  appData:app.getPath('appData'),root,shell,icon:path.join(assets,'mon.ico'),
   executable:dev?null:process.execPath,
   appDirectory:!app.isPackaged&&!dev?root:null,
   nodeExecutable:dev?process.env.MUHAN_DEV_NODE:null,
 }):null
 const runNative=nativeCall(binary)
-const background=wallpaper(home,path.join(assets,'castle-dslr.png'),runNative)
+const background=wallpaper(home,path.join(assets,'castle-v2.png'),runNative)
 async function resourceIcon(file,index){
   if(path.extname(file).toLowerCase()==='.ico'){
     const icon=nativeImage.createFromPath(file)
@@ -39,6 +39,7 @@ const wins={},ready=new Set()
 const base=dev||'castle://ui'
 let store,tray,quitting=false,changing=false,version=0
 let lastState=null, trayState=null, initialSettings=!loginLaunch, panelRequested=false, panelSession=0
+let musicWindow,musicReady=false,musicPlaying=false,musicRevision=0,musicError="",musicPanelRequested=false,musicPanelBlurredAt=0
 let backgroundTask=null, quitPending=false
 let dockAttached=false,dockPlacement=null,dockBoundsKey='',dockAttachError=''
 const profile=()=>store.read().profile==='auto'?detected:store.read().profile
@@ -80,7 +81,7 @@ function windowFor(view) {
   const main=view==='settings'
   const options=positions()[view]
   const win=new BrowserWindow({...options,show:false,frame:false,autoHideMenuBar:true,
-    title:main?'무한성 설정':view==='dock'?'창호 런처':'빠른 폴더',
+    title:main?'무한성 설정':view==='dock'?'창호 런처':view==='musicPanel'?'소리 설정':'빠른 폴더',
     resizable:false,maximizable:false,fullscreenable:false,hasShadow:main,
     movable:main,minimizable:main,skipTaskbar:!main,focusable:view!=='dock',alwaysOnTop:false,
     transparent:!main,backgroundColor:main?'#1d120e':'#00000000',
@@ -93,7 +94,7 @@ function windowFor(view) {
   win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith(base+'/'))e.preventDefault()})
   win.webContents.on('will-attach-webview',e=>e.preventDefault())
   win.webContents.on('before-input-event',(_,input)=>{
-    if(input.type==='keyDown'&&(input.key==='Escape'||input.code==='Escape')&&view==='panel') win.hide()
+    if(input.type==='keyDown'&&(input.key==='Escape'||input.code==='Escape')&&(view==='panel'||view==='musicPanel')) win.hide()
   })
   win.on('close',e=>{if(!quitting){e.preventDefault(); if(view!=='dock')win.hide()}})
   let releaseTimer
@@ -111,22 +112,36 @@ function windowFor(view) {
     win.on('show',()=>clearTimeout(releaseTimer))
     win.on('hide',()=>{
       if(quitting)return
-      if(view==='panel')publish().catch(console.warn)
+      if(view==='panel'||view==='musicPanel')publish().catch(console.warn)
+      if(view==='musicPanel')return
       // Keep the closing sound and pending slider writes alive briefly.
       clearTimeout(releaseTimer)
       releaseTimer=setTimeout(()=>{
         if(!quitting&&!win.isDestroyed()&&!win.isVisible())win.destroy()
-      },1000)
+      },view==='panel'&&store.read().appearance.sound?1800:1000)
     })
   }
   if(main){
     for(const e of ['show','hide','restore','minimize'])win.on(e,sync)
     win.on('focus',()=>publish(false).catch(console.warn))
-  }else if(view==='panel'){
-    win.on('blur',()=>{if(!quitting)win.hide()})
+  }else if(view==='panel'||view==='musicPanel'){
+    win.on('blur',()=>{
+      if(quitting||!win.isVisible())return
+      if(view==='musicPanel'&&pointerOverMusicButton())musicPanelBlurredAt=Date.now()
+      win.hide()
+    })
   }
   win.webContents.on('render-process-gone',()=>{if(!quitting){ready.delete(view);if(main&&win.isVisible())initialSettings=true;win.reload()}})
-  win.loadURL(base+'/?view='+view).catch(err=>{if(!quitting)dialog.showErrorBox('무한성',err.message)})
+  win.loadURL(base+'/?view='+view).catch(err=>{
+    if(quitting||win.isDestroyed())return
+    if(view==='musicPanel'){
+      const requested=musicPanelRequested
+      musicPanelRequested=false
+      win.destroy()
+      if(!requested){console.warn(err.message);return}
+    }
+    dialog.showErrorBox('무한성',err.message)
+  })
   return win
 }
 function nativeWindowId(win){
@@ -164,7 +179,7 @@ function placeDesktopDock(bounds){
 function place(displaysChanged=false) {
   const boxes=positions()
   if(displaysChanged&&wins.settings)wins.settings.setBounds(boxes.settings)
-  for(const key of ['dock','panel']){
+  for(const key of ['dock','panel','musicPanel']){
     const win=wins[key]
     if(!win||win.isDestroyed())continue
     if(windows&&key==='dock')placeDesktopDock(boxes.dock)
@@ -181,6 +196,8 @@ function sync(){
   const {dock,settings,panel}=wins
   if(!store.read().visible){
     panelRequested=false
+    musicPanelRequested=false
+    wins.musicPanel?.destroy()
     if(panel?.isVisible())panel.hide()
     dock?.destroy()
     return
@@ -192,10 +209,15 @@ function sync(){
   }
   // Explorer owns the dock's z-order. Never lift a detached window above other apps.
   if(windows&&!dockAttached)return
-  if(ready.has('dock')&&!dock.isVisible())dock.showInactive()
+  if(ready.has('dock')){
+    if(!dock.isVisible())dock.showInactive()
+    if(!wins.musicPanel)windowFor('musicPanel')
+  }
 }
 
 function toggleFolders() {
+  musicPanelRequested=false
+  wins.musicPanel?.hide()
   if(wins.panel?.isVisible()){wins.panel.hide();return}
   if(!store.read().visible)return
   if(!ready.has('panel')){
@@ -216,6 +238,90 @@ function openPanel(){
   wins.panel.show()
   wins.panel.focus()
 }
+function pointerOverMusicButton(){
+  const {dock}=positions()
+  const cursor=screen.getCursorScreenPoint()
+  const right=dock.x+dock.width
+  const buttonWidth=Math.max(40,dock.width*.08)
+  const outerInset=dock.width*.015
+  return cursor.x>=right-outerInset-buttonWidth&&cursor.x<=right-outerInset
+    &&cursor.y>=dock.y&&cursor.y<dock.y+dock.height
+}
+
+function toggleMusicPanel(){
+  if(wins.musicPanel?.isVisible()){wins.musicPanel.hide();return}
+  // Consumes the click that blurred the panel while the pointer was on the music button.
+  if(Date.now()-musicPanelBlurredAt<180){
+    musicPanelBlurredAt=0
+    return
+  }
+  wins.panel?.hide()
+  panelRequested=false
+  if(!store.read().visible)return
+  musicPanelRequested=!musicPanelRequested
+  if(!ready.has('musicPanel')){
+    if(musicPanelRequested&&!wins.musicPanel)windowFor('musicPanel')
+    return
+  }
+  showMusicPanel()
+}
+
+function showMusicPanel(){
+  musicPanelRequested=false
+  if(!store.read().visible)return
+  wins.musicPanel.show()
+  wins.musicPanel.focus()
+}
+
+function sendMusic(){
+  if(musicWindow&&musicReady&&!musicWindow.isDestroyed()){
+    musicWindow.webContents.send('music:command',{
+      enabled:musicPlaying,volume:store.read().appearance.musicVolume,revision:musicRevision,
+    })
+  }
+}
+
+function musicFailed(win,revision){
+  if(win!==musicWindow||revision!==musicRevision||quitting)return
+  musicPlaying=false
+  musicError='배경음악을 재생하지 못했습니다.'
+  musicRevision++
+  musicReady=false
+  musicWindow=null
+  if(!win.isDestroyed())win.destroy()
+  publish().catch(console.warn)
+}
+
+function musicPlayback(enabled){
+  if(typeof enabled!=='boolean')throw Error('배경음악 재생 상태를 확인해 주세요.')
+  if(musicPlaying===enabled)return
+  musicError=''
+  musicPlaying=enabled
+  musicRevision++
+  if(enabled&&!musicWindow){
+    const win=new BrowserWindow({show:false,skipTaskbar:true,focusable:false,webPreferences:{
+      preload:path.join(__dirname,'music-preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
+      autoplayPolicy:'no-user-gesture-required',backgroundThrottling:false,
+    }})
+    musicWindow=win
+    win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+    win.webContents.on('will-navigate',event=>event.preventDefault())
+    win.webContents.on('render-process-gone',()=>musicFailed(win,musicRevision))
+    win.on('closed',()=>{
+      if(win!==musicWindow)return
+      musicWindow=null
+      musicReady=false
+      musicPlaying=false
+      publish(false).catch(console.warn)
+    })
+    win.loadFile(path.join(assets,'music-player.html')).then(()=>{
+      if(win!==musicWindow||quitting)return
+      musicReady=true
+      sendMusic()
+    }).catch(()=>musicFailed(win,musicRevision))
+  }else sendMusic()
+}
+
 function notice(message){
   if(quitting)return
   dialog.showMessageBox({type:'warning',title:'무한성',message,buttons:['확인']})
@@ -224,34 +330,47 @@ function updateTray(){
   if(!tray || quitting)return
   const visible=store.read().visible
   const restorable=background.hasBackup()&&!changing
-  const nextState=String(visible)+String(restorable)
+  const nextState=String(visible)+String(restorable)+String(musicPlaying)
   if(trayState===nextState)return
   trayState=nextState
   tray.setContextMenu(Menu.buildFromTemplate([
     {label:'무한성 설정 열기',click:settings},
     {label:visible?'런처 숨기기':'런처 표시',click:()=>safe('toggle')},
     {label:'이전 배경으로 복구',enabled:restorable,click:()=>safe('restore')},
+    {label:musicPlaying?'배경음악 일시정지':'배경음악 재생',click:()=>safe('musicPlayback',!musicPlaying)},
     {type:'separator'},
     {label:'무한성 종료',click:()=>app.quit()}
   ]))
 }
+function audioState(boxes=positions()){
+  return {
+    appearance:store.read().appearance,musicPlaying,musicError,
+    musicOpen:!!wins.musicPanel?.isVisible(),
+    musicPointer:boxes.musicPointer/boxes.musicPanel.width,
+  }
+}
 async function state(){
-  const {profile,visible,appearance}=store.read()
-  const {pointer,panel}=positions()
-  return {profile,visible,appearance,detected,windows,loginStartup:startup?.registered()??false,
-    panelSession,paths:folderPaths(),pointer:pointer/panel.width,restorable:background.hasBackup(),changing,dockAttachError,
+  const {profile,visible}=store.read()
+  const boxes=positions()
+  const {pointer,panel}=boxes
+  return {profile,visible,detected,windows,loginStartup:startup?.registered()??false,
+    ...audioState(boxes),panelSession,paths:folderPaths(),pointer:pointer/panel.width,restorable:background.hasBackup(),changing,dockAttachError,
     canUndo:store.canUndo(),panel:!!wins.panel?.isVisible(),slots:await store.describe()}
 }
 async function publish(force=true){
   if(quitting||!store)return
   const n=++version
+  const popup=wins.musicPanel
+  if(popup&&!popup.isDestroyed())popup.webContents.send('update',audioState())
   const data=await state()
   if(n!==version || quitting) return
   const hash=JSON.stringify(data)
   if(!force&&hash===lastState)return
   lastState=hash
   updateTray()
-  for(const win of Object.values(wins))if(!win.isDestroyed())win.webContents.send('update',data)
+  for(const [view,win] of Object.entries(wins)){
+    if(view!=='musicPanel'&&!win.isDestroyed())win.webContents.send('update',data)
+  }
 }
 async function pick(i,dir=false) {
   const opts=dir?{title:'폴더 선택',properties:['openDirectory']}:
@@ -283,13 +402,17 @@ function context(i,source) {
 }
 async function action(source,name,...args){
   const [value,b]=args
-  if(name==='read') return state()
+  if(name==='read')return source==='musicPanel'?audioState():state()
   if(name==='ready'){
     ready.add(source)
     if(initialSettings&&source==='settings'){initialSettings=false;settings()}
     if(source==='panel'){
       if(panelRequested){openPanel();await publish()}
       else wins.panel.destroy()
+    }
+    if(source==='musicPanel'&&musicPanelRequested){
+      showMusicPanel()
+      await publish()
     }
     sync()
     return
@@ -324,6 +447,14 @@ async function action(source,name,...args){
     return
   }
   switch(name) {
+    case 'musicPanel':
+      if(source!=='dock')throw Error('런처에서 배경음악 패널을 열어 주세요.')
+      toggleMusicPanel()
+      break
+    case 'musicPlayback':
+      if(source!=='settings'&&source!=='musicPanel')throw Error('배경음악 패널에서 변경해 주세요.')
+      musicPlayback(value)
+      break
     case 'loginStartup':
       if(!startup||source!=='settings'||typeof value!=='boolean')throw Error('Windows의 무한성 설정창에서 변경해 주세요.')
       startup.set(value)
@@ -332,8 +463,9 @@ async function action(source,name,...args){
       if(!['auto','10','11'].includes(value))throw Error('지원하지 않는 버전입니다.')
       store.save({profile:value});place();break
     case 'appearance':
-      if(source!=='settings')throw Error('설정창에서 변경해 주세요.')
+      if(source!=='settings'&&!(source==='musicPanel'&&['musicVolume','effectVolume','sound'].includes(value)))throw Error('설정창에서 변경해 주세요.')
       store.appearance(value,b)
+      if(value==='musicVolume')sendMusic()
       if(value==='scale'||value==='reset')place()
       else sync()
       break
@@ -362,6 +494,10 @@ async function init(){
   store=slotsStore(home,app,shell,{resourceIcon})
   if(store.recovery)notice('런처 설정을 읽을 수 없어 기본 배치로 시작합니다. 기존 파일을 별도로 보존했습니다.\n'+store.recovery)
   Menu.setApplicationMenu(null)
+  ipcMain.on('music:failed',(event,revision)=>{
+    const win=musicWindow
+    if(win&&win.webContents===event.sender&&event.senderFrame===event.sender.mainFrame)musicFailed(win,revision)
+  })
   ipcMain.handle('muhan',async(e,name,...args)=>{
     const source=Object.keys(wins).find(k=>wins[k].webContents===e.sender)
     const url=e.senderFrame?.url||''
@@ -379,6 +515,7 @@ async function init(){
   tray=new Tray(icon)
   tray.setToolTip('무한성 설정')
   tray.on('click',settings)
+  musicPlayback(true)
   updateTray()
   for(const event of ['display-added','display-removed','display-metrics-changed']){
     screen.on(event,()=>{if(!quitting){place(true);publish()}})

@@ -1,14 +1,33 @@
-const sounds=new Map()
-export function sound(name){
+let cue
+
+export function prepareSound(){
+  if(!cue){
+    cue=new Audio('/biwa-click.wav')
+    cue.preload='auto'
+    cue.volume=.40
+  }
+  return cue
+}
+
+export function sound(volume=40){
   try{
-    if(!sounds.has(name)){
-      const cue=new Audio('/'+name+'.wav')
-      cue.volume=name==='strings'?.33:.23
-      sounds.set(name,cue)
-    }
-    const cue=sounds.get(name)
-    cue.currentTime=0
-    cue.play().catch(()=>{})
+    const audio=prepareSound()
+    audio.volume=volume/100
+    if(audio.currentTime!==0)audio.currentTime=0
+    audio.play().catch(()=>{})
   }catch{}
 }
 
+// Keep a single note ringing while dragging instead of restarting on every pixel.
+export function previewEffect(volume){
+  const audio=prepareSound()
+  audio.volume=volume/100
+  if(!volume) audio.pause()
+  else if(audio.paused||audio.ended) sound(volume)
+}
+
+// All action buttons respect the same effect switch and volume.
+// The slider preview remains available while the switch is off.
+export function clickEffect({sound:enabled,effectVolume=40}){
+  if(enabled && effectVolume>0)sound(effectVolume)
+}

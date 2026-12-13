@@ -278,7 +278,7 @@ test('folder replaced with regular file becomes missing',async t=>{
 })
 
 const {defaults,normalize,patch,panelShape}=require('./desktop/appearance.cjs')
-test('0.1.1 upgrade keeps a reordered biwa, hidden state, manual OS and user slots',t=>{
+test('0.1.1 upgrade keeps a reordered quick folder, hidden state, manual OS and user slots',t=>{
   const home=temp(t),v1=openSlots(home)
   v1.move(1,7)
   v1.toggle()
@@ -292,18 +292,20 @@ test('0.1.1 upgrade keeps a reordered biwa, hidden state, manual OS and user slo
   store.appearance('scale',70)
   store.appearance('transparency',60)
   store.appearance('sound',true)
+  store.appearance('musicVolume',22)
+  store.appearance('effectVolume',49)
   const again=openSlots(home)
-  assert.deepEqual(again.read().appearance,{scale:70,transparency:60,sound:true})
+  assert.deepEqual(again.read().appearance,{...defaults,scale:70,transparency:60,sound:true,musicVolume:22,effectVolume:49})
   assert.deepEqual(again.read().slots,raw.slots)
   again.appearance('reset')
-  assert.deepEqual(openSlots(home).read().appearance,{...defaults,sound:true})
+  assert.deepEqual(openSlots(home).read().appearance,{...defaults,sound:true,musicVolume:22,effectVolume:49})
 })
 test('appearance rejects malformed settings and resets bad fields individually',()=>{
-  const invalid=[['transparency',61],['transparency',-1],['scale',69],['scale',131],['scale',NaN],['scale','70'],['scale',98.7],['desktopOnly',1],['sound',{}],['profile','10']]
+  const invalid=[['transparency',61],['transparency',-1],['scale',69],['scale',131],['scale',NaN],['scale','70'],['scale',98.7],['desktopOnly',1],['sound',{}],['musicVolume',101],['effectVolume',-1],['profile','10']]
   for(const [key,value] of invalid)assert.throws(()=>patch(defaults,key,value))
   assert.deepEqual(normalize({scale:120,transparency:'3',sound:true,desktopOnly:'true'}),{...defaults,scale:120,sound:true})
 })
-test('all eight biwa positions point to their slot, leaving the transparent margins free',()=>{
+test('all eight quick folder positions point to their slot, leaving the transparent margins free',()=>{
   for (const profile of ['10','11']) for (const width of [680,912,1280,1920]) for (const scale of [70,100,130]) {
     const box={x:-width,y:-90,width,height:740}
     for(let i=0;i<8;i++){
@@ -312,7 +314,7 @@ test('all eight biwa positions point to their slot, leaving the transparent marg
       assert.ok(panel.y>=box.y && panel.y+panel.height<dock.y)
       assert.ok(panel.x>=box.x+8&&panel.x+panel.width<=box.x+width-8)
       assert.ok(dock.x>=box.x+8&&dock.x+dock.width<=box.x+width-8)
-      assert.ok(Math.abs(panel.x+pointer-dock.x-dock.width*(.0915+i*.1167))<=.5)
+      assert.ok(Math.abs(panel.x+pointer-dock.x-dock.width*(.089+i*.108))<=.5)
       const regions=panelShape(b)
       assert.equal(regions[0].height,panel.height-14)
       assert.equal(regions.length,15)
@@ -323,17 +325,43 @@ test('all eight biwa positions point to their slot, leaving the transparent marg
     }
   }
 })
-test('bundled room artwork, biwa and audio cues are local and complete',()=>{
-  const asset=file=>fs.readFileSync(path.join(__dirname,'public',file))
-  assert.equal(asset('rooms.webp').toString('ascii',8,12),'WEBP')
-  assert.ok(asset('biwa.svg').toString().includes('<svg'))
-  for(const name of ['strings.wav','threshold.wav']){
-    const audio=asset(name)
-    assert.equal(audio.toString('ascii',8,12),'WAVE')
-    assert.equal(audio.readUInt32LE(24),44100)
-    assert.equal(audio.readUInt32LE(40),audio.length-44)
-    assert.ok(audio.length>44000 && audio.length<132400)
+test('the trimmed cue is prepared before clicks and rapid clicks reuse the audio element',()=>{
+  const vm=require('node:vm')
+  const read=file=>fs.readFileSync(path.join(__dirname,file))
+  assert.equal(read('public/rooms.webp').toString('ascii',8,12),'WEBP')
+  assert.ok(read('public/quick-door.svg').toString().includes('<svg'))
+  const audio=read('public/biwa-click.wav')
+  assert.equal(audio.toString('ascii',8,12),'WAVE')
+  let offset=12
+  while(offset+8<audio.length&&audio.toString('ascii',offset,offset+4)!=='data'){
+    const size=audio.readUInt32LE(offset+4)
+    offset+=8+size+(size%2)
   }
+  assert.equal(audio.toString('ascii',offset,offset+4),'data')
+  const audibleSample=Array.from({length:960},(_,i)=>audio.readInt16LE(offset+8+i*2))
+    .some(sample=>Math.abs(sample)>184)
+  assert.equal(audibleSample,true,'the first 10 ms should contain the attack above -45 dBFS')
+  const created=[]
+  const playback=[]
+  class AudioMock {
+    constructor(src){this.src=src;created.push(this)}
+    play(){playback.push([this.src,this.currentTime,this.volume]);return Promise.resolve()}
+  }
+  const {sound:renderCue,prepareSound,clickEffect}=vm.runInNewContext(
+    read('app/sound.js').toString().replaceAll('export function','function')+'\n;({sound,prepareSound,clickEffect})',{Audio:AudioMock})
+  prepareSound()
+  assert.equal(created[0].preload,'auto')
+  assert.deepEqual(playback,[])
+  renderCue()
+  created[0].currentTime=1
+  renderCue()
+  clickEffect({sound:false,effectVolume:80})
+  clickEffect({sound:true,effectVolume:0})
+  assert.equal(created.length,1)
+  assert.deepEqual(playback,[['/biwa-click.wav',0,.40],['/biwa-click.wav',0,.40]])
+  clickEffect({sound:true,effectVolume:27})
+  assert.equal(playback.length,3)
+  assert.deepEqual(playback.at(-1),['/biwa-click.wav',0,.27])
 })
 
 test('development shutdown during the Next.js readiness response never starts Electron',async()=>{
@@ -420,15 +448,15 @@ test('Discord updater shortcuts fall back to the latest installed Discord execut
   assert.equal(store.get(0).path,shortcut)
 })
 
-test('updating to the high-resolution night wallpaper preserves the pre-theme Windows wallpaper',async t=>{
+test('updating to the V2 wallpaper preserves the pre-theme Windows wallpaper',async t=>{
   const {home,screen,api,photo,wall:previousWall}=setup(t)
-  const image=path.join(__dirname,'public','castle-dslr.png')
+  const image=path.join(__dirname,'public','castle-v2.png')
   await previousWall.apply()
-  const previousTheme=path.join(home,'Muhanseong-DSLR-5120.png')
+  const previousTheme=path.join(home,'Muhanseong-DSLR-16x9.png')
   screen.file=previousTheme
   const wall=wallpaper(home,image,api)
   await wall.apply()
-  assert.equal(path.basename(screen.file),'Muhanseong-DSLR-16x9.png')
+  assert.equal(path.basename(screen.file),'Muhanseong-V2-16x9.png')
   assert.deepEqual(fs.readFileSync(screen.file),fs.readFileSync(image))
   const nightTheme=screen.file
   await wall.restore()
@@ -517,6 +545,7 @@ test('login keeps the user background and explicit wallpaper actions leave the d
       this.webContents=Object.assign(new EventEmitter(),{mainFrame:{},setWindowOpenHandler(){},send(){}})
       windows.push(this)
     }
+    loadFile(file){this.file=file;this.view='audio';return Promise.resolve()}
     loadURL(url){this.view=new URL(url).searchParams.get('view');this.webContents.mainFrame.url=url;return Promise.resolve()}
     show(){this.visible=true;this.emit('show')}
     showInactive(){this.show()}
@@ -542,9 +571,9 @@ test('login keeps the user background and explicit wallpaper actions leave the d
   const electron={
     app,BrowserWindow:Window,Tray,Menu:{setApplicationMenu(){},buildFromTemplate(){}},
     dialog:{showErrorBox(_title,message){assert.fail(message)},showMessageBox:async()=>({response:0})},
-    screen:{getPrimaryDisplay:()=>({workArea:{x:0,y:0,width:1920,height:1040}}),dipToScreenRect:(_win,bounds)=>bounds,on(){}},
+    screen:{getCursorScreenPoint:()=>({x:0,y:0}),getPrimaryDisplay:()=>({workArea:{x:0,y:0,width:1920,height:1040}}),dipToScreenRect:(_win,bounds)=>bounds,on(){}},
     shell:{openPath:async()=>''},
-    ipcMain:{handle(_name,callback){handler=callback}},
+    ipcMain:{on(){},handle(_name,callback){handler=callback}},
     nativeImage:{createFromPath:()=>({resize(){return this}})},
     protocol:{registerSchemesAsPrivileged(){},handle(){}},
     session:{defaultSession:{setPermissionRequestHandler(){}}},
@@ -574,7 +603,7 @@ test('login keeps the user background and explicit wallpaper actions leave the d
   const request=(win,action,...args)=>handler({sender:win.webContents,senderFrame:win.webContents.mainFrame},action,...args)
   const expireHiddenWindows=()=>{for(const [key,callback] of timers){timers.delete(key);callback()}}
   await new Promise(setImmediate)
-  assert.deepEqual(windows.map(win=>win.view),['dock'])
+  assert.deepEqual(windows.map(win=>win.view),['dock','audio'])
   assert.deepEqual(wallpaperCalls,[])
   const [dock]=windows
   tray.emit('click')
@@ -584,12 +613,47 @@ test('login keeps the user background and explicit wallpaper actions leave the d
   assert.equal(settings.isVisible(),true)
   assert.equal(dock.isVisible(),true)
   assert.deepEqual(nativeCalls,['place-dock'])
+  const popup=windows.find(win=>win.view==='musicPanel')
+  assert.ok(popup,'the dock loads the music panel in advance')
+  await request(popup,'ready')
+  assert.equal(popup.isVisible(),false)
+  await request(dock,'musicPanel')
+  assert.equal(popup.isVisible(),true)
+  popup.emit('blur')
+  assert.equal(popup.isVisible(),false)
+  expireHiddenWindows()
+  assert.equal(popup.isDestroyed(),false)
+  await request(dock,'musicPanel')
+  assert.equal(popup.isVisible(),true)
+  assert.equal(windows.filter(win=>win.view==='musicPanel').length,1)
   const denied=await request(dock,'apply')
   assert.match(denied.error,/설정창/)
   await request(settings,'apply')
   await request(settings,'restore')
   assert.deepEqual(wallpaperCalls,['apply','restore'])
   assert.equal(dock.isVisible(),true)
+  assert.equal((await request(settings,'read')).data.musicPlaying,true)
+  await request(settings,'musicPlayback',true)
+  assert.equal(windows.filter(win=>win.view==='audio').length,1)
+  const player=windows.find(win=>win.view==='audio')
+  assert.equal(player.view,'audio')
+  assert.equal((await request(settings,'read')).data.musicPlaying,true)
+  const initial=(await request(popup,'read')).data.appearance
+  assert.equal(initial.musicVolume,5)
+  assert.equal(initial.effectVolume,40)
+  await request(popup,'appearance','effectVolume',33)
+  await request(popup,'appearance','sound',true)
+  const synced=(await request(settings,'read')).data.appearance
+  assert.equal(synced.sound,true)
+  assert.equal(synced.effectVolume,33)
+  assert.equal(synced.musicVolume,5)
+  await request(popup,'appearance','sound',false)
+  await request(popup,'appearance','musicVolume',22)
+  await request(popup,'musicPlayback',false)
+  assert.equal((await request(settings,'read')).data.appearance.musicVolume,22)
+  assert.equal((await request(settings,'read')).data.musicPlaying,false)
+  assert.equal(player.isDestroyed(),false)
+  popup.hide()
   await request(settings,'hide')
   expireHiddenWindows()
   assert.equal(settings.isDestroyed(),true)
@@ -610,7 +674,62 @@ test('login keeps the user background and explicit wallpaper actions leave the d
   assert.equal(reopened.isVisible(),true)
   await request(reopened,'toggle')
   assert.equal(dock.isDestroyed(),true)
+  assert.equal(popup.isDestroyed(),true)
   await request(reopened,'toggle')
   assert.equal(windows.at(-1).view,'dock')
   assert.notEqual(windows.at(-1),dock)
+})
+
+test('background music starts at 160 seconds, fades without changing the saved level, and resumes',()=>{
+  const vm=require('node:vm')
+  const file=path.join(__dirname,'public','music-player.js')
+  const handlers={}
+  let command
+  let tick
+  let seeks=0
+  let time=0
+  const audio={
+    volume:0,paused:true,
+    get currentTime(){return time},
+    set currentTime(value){time=value;seeks++},
+    addEventListener(name,fn){handlers[name]=fn},
+    play(){this.paused=false;handlers.playing();return Promise.resolve()},
+    pause(){this.paused=true;handlers.pause()},
+  }
+  vm.runInNewContext(fs.readFileSync(file,'utf8'),{
+    document:{getElementById:()=>audio},
+    window:{musicPlayer:{listen:handler=>{command=handler},fail:()=>assert.fail()}},
+    requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame(){},
+  })
+  command({enabled:true,volume:15,revision:1})
+  assert.equal(time,160)
+  assert.equal(audio.volume,0)
+  time=161.5;tick()
+  assert.equal(audio.volume,.075)
+  command({enabled:true,volume:30,revision:1})
+  assert.equal(audio.volume,.15)
+  command({enabled:false,volume:30,revision:2})
+  command({enabled:true,volume:30,revision:3})
+  assert.equal(seeks,1)
+  time=163;tick()
+  assert.equal(audio.volume,.3)
+  time=0;handlers.playing()
+  assert.equal(audio.volume,.3)
+  assert.equal(seeks,1)
+})
+
+test('audio defaults migrate once and preserve customized levels',t=>{
+  for(const [musicVolume,effectVolume,expected] of [[15,65,[5,40]],[12,54,[12,54]]]){
+    const home=temp(t), config=openSlots(home).read()
+    delete config.audioDefaultsV2
+    config.appearance={...config.appearance,musicVolume,effectVolume}
+    fs.writeFileSync(path.join(home,'slots.json'),JSON.stringify(config))
+    const store=openSlots(home)
+    const a=store.read().appearance
+    assert.deepEqual([a.musicVolume,a.effectVolume],expected)
+    store.appearance('musicVolume',15)
+    store.appearance('effectVolume',65)
+    const b=openSlots(home).read().appearance
+    assert.deepEqual([b.musicVolume,b.effectVolume],[15,65])
+  }
 })

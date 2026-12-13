@@ -1,7 +1,8 @@
+import {clickEffect} from './sound'
 import {useEffect,useState,useCallback,useRef} from 'react'
-import {X,Undo2,Minus,Monitor,RotateCcw,AlertTriangle,Check,LoaderCircle,MousePointer2,Volume2,VolumeX} from 'lucide-react'
+import {X,Undo2,Minus,Monitor,RotateCcw,AlertTriangle,Check,LoaderCircle,MousePointer2} from 'lucide-react'
 import {RoomPanel} from './room-panel'
-import {sound} from './sound'
+import {AudioControls} from './audio-controls'
 import {Dock} from './dock'
 
 function Toggle({label,checked,disabled,onChange}){
@@ -20,6 +21,10 @@ function Range({label,field,min,max,settings,adjust}){
   </label>
 }
 export default function SettingsView({state,call,error}){
+  function wallpaperAction(action){
+    clickEffect(state.appearance)
+    return call(action)
+  }
   const [panel,setPanel]=useState(false)
   const [draft,setDraft]=useState({})
   const timers=useRef({})
@@ -71,7 +76,7 @@ export default function SettingsView({state,call,error}){
       {state.canUndo&&!panel&&<button type="button" className="undo" title="Ctrl+Z" onClick={()=>call('undo')}><Undo2 size={15}/>슬롯 편집 취소</button>}
       {panel&&<RoomPanel call={call} state={state} inline close={close}/>}
       <Dock state={{...state,appearance:active}} call={call} preview localPanel={panel} togglePanel={()=>setPanel(v=>!v)}/>
-      <div className="tip"><MousePointer2 size={14}/>{panel?'문을 누르면 해당 폴더가 열립니다':<>비파를 눌러 빠른 폴더 열기<span/>끌어서 앱 등록·이동<span/>우클릭으로 편집</>}</div>
+      <div className="tip"><MousePointer2 size={14}/>{panel?'문을 누르면 해당 폴더가 열립니다':<>창호문을 눌러 빠른 폴더 열기<span/>끌어서 앱 등록·이동<span/>우클릭으로 편집</>}</div>
     </section>
     <section className="controls">
       <div className="selector">
@@ -93,10 +98,9 @@ export default function SettingsView({state,call,error}){
         <Range label="크기" field="scale" min={70} max={130} settings={active} adjust={adjust}/>
         <Range label="투명도" field="transparency" min={0} max={60} settings={active} adjust={adjust}/>
         <button className="reset" aria-label="크기와 투명도 초기화" title="크기와 투명도 초기화" onClick={reset}><RotateCcw size={15}/></button>
-        <button className="option melody" aria-pressed={active.sound} onClick={()=>{
-          if(!active.sound)sound('strings')
-          call('appearance','sound',!active.sound)
-        }} title="런처의 앱·폴더·설정과 빠른 폴더를 열 때 소리 재생">{active.sound?<Volume2 size={16}/>:<VolumeX size={16}/>}비파음</button>
+      </div>
+      <div className="audioSettings">
+        <AudioControls state={state} call={call}/>
       </div>
       {state.windows&&<div className="switches loginStartup">
         <span >Windows 로그인 시 자동 실행</span>
@@ -111,8 +115,8 @@ export default function SettingsView({state,call,error}){
           </div>
           {error?.openBackgroundSettings&&<button type="button" className="backgroundSettings" onClick={()=>call('backgroundSettings')}>Windows 배경 설정 열기</button>}
         </div>
-        <button className="restore" disabled={!state.restorable||state.changing} onClick={()=>call('restore')}><RotateCcw size={16}/>이전 배경 복구</button>
-        <button className="apply" disabled={state.changing||!state.windows} onClick={()=>call('apply')}><Check size={18}/>무한성 배경화면 적용하기</button>
+        <button className="restore" disabled={!state.restorable||state.changing} onClick={()=>wallpaperAction('restore')}><RotateCcw size={16}/>이전 배경 복구</button>
+        <button className="apply" disabled={state.changing||!state.windows} onClick={()=>wallpaperAction('apply')}><Check size={18}/>무한성 배경화면 적용하기</button>
       </div>
     </section>
   </main>

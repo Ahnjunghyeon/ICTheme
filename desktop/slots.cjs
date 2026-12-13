@@ -48,7 +48,17 @@ function slotsStore(home,app,shell,{platform=process.platform,resourceIcon}={}) 
       config=null
     }
   }
-  if(!config) {config={profile:'auto',visible:true,slots:defaults()};writeJson(file,config)}
+  if(!config)config={profile:'auto',visible:true,slots:defaults()}
+  if(!config.audioDefaultsV2){
+    const old=config.appearance
+    config.appearance=normalize(old)
+    if(old?.musicVolume===15 && old?.effectVolume===65){
+      config.appearance.musicVolume=normalize().musicVolume
+      config.appearance.effectVolume=normalize().effectVolume
+    }
+    config.audioDefaultsV2=true
+    writeJson(file,config)
+  }
   config.appearance=normalize(config.appearance)
   function appearance(key,value){
     const appearance=patch(config.appearance,key,value)

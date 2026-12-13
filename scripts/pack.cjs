@@ -4,6 +4,7 @@ const {spawnSync}=require('node:child_process')
 const crypto=require('node:crypto')
 const unzip=require('extract-zip')
 const pkg=require('../package.json')
+const {embedIcon}=require('./exe-icon.cjs')
 const root=path.resolve(__dirname,'..')
 const dist=path.join(root,'release')
 const stage=path.join(dist,'win-x64')
@@ -32,7 +33,9 @@ async function run() {
   fs.mkdirSync(stage,{recursive:true})
   await unzip(file,{dir:stage})
   fs.rmSync(path.join(stage,'resources/default_app.asar'),{force:true})
-  fs.renameSync(path.join(stage,'electron.exe'),path.join(stage,'Muhanseong.exe'))
+  const exe=path.join(stage,'Muhanseong.exe')
+  fs.renameSync(path.join(stage,'electron.exe'),exe)
+  await embedIcon(exe,path.join(root,'public','mon.ico'))
   for(const filename of fs.readdirSync(path.join(stage,'locales'))) {
     if(!/^(ko|en-US)\.pak$/.test(filename))fs.unlinkSync(path.join(stage,'locales',filename))
   }
@@ -40,11 +43,16 @@ async function run() {
   const {name,productName,version:appVersion,main}=pkg
   fs.writeFileSync(path.join(target,'package.json'),JSON.stringify({name,productName,version:appVersion,main}))
   if(fs.existsSync('NOTICE.txt'))cp('NOTICE.txt',path.join(target,'NOTICE.txt'))
+  console.log('Windows executable folder ready in '+stage)
+  if(process.argv.includes('--portable'))return
   listDeletes()
   const nsis=process.env.MAKENSIS||'makensis'
   const prefix=process.platform==='win32'?'/':'-'
   const ex=spawnSync(nsis,[prefix+'V2',prefix+'NOCD',prefix+'DAPPVERSION='+appVersion,'scripts/setup.nsi'],{cwd:root,stdio:'inherit'})
-  if(ex.error) throw ex.error
+  if(ex.error?.code==='ENOENT'){
+    throw Error('NSIS의 makensis를 찾을 수 없습니다. 설치 파일은 NSIS 경로를 설정한 뒤 다시 빌드하세요. 실행 폴더는 release/win-x64에 생성되었습니다.')
+  }
+  if(ex.error)throw ex.error
   if(ex.status)throw Error('Installer build failed '+ex.status)
   console.log('Windows installer ready in '+dist)
 }

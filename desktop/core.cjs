@@ -87,8 +87,9 @@ function checkBackground(current) {
 
 function wallpaper(home,image,invoke) {
   const record=path.join(home,'original.json')
-  const target=path.join(home,path.basename(image)==='castle-dslr.png'?'Muhanseong-DSLR-16x9.png':'Muhanseong-4K.jpg')
-  const themePaths=['Muhanseong-DSLR-16x9.png','Muhanseong-DSLR-5120.png','Muhanseong-Night-5120.png','Muhanseong-Night.jpg','Muhanseong-Night.png','Muhanseong-4K.jpg','Muhanseong-castle-real.png','Muhanseong-castle-wide.png']
+  const targetName=path.basename(image)==='castle-v2.png'?'Muhanseong-V2-16x9.png':'Muhanseong-4K.jpg'
+  const target=path.join(home,targetName)
+  const themePaths=['Muhanseong-V2-16x9.png','Muhanseong-DSLR-16x9.png','Muhanseong-DSLR-5120.png','Muhanseong-Night-5120.png','Muhanseong-Night.jpg','Muhanseong-Night.png','Muhanseong-4K.jpg','Muhanseong-castle-real.png','Muhanseong-castle-wide.png']
     .map(file=>path.join(home,file).toLowerCase())
   function backup() {
     if(!fs.existsSync(record))return null

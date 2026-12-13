@@ -1,7 +1,7 @@
 {
   "name": "muhanseong-desktop",
   "productName": "Muhanseong",
-  "version": "0.1.18",
+  "version": "0.1.26",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
@@ -9,6 +9,7 @@
     "build": "next build --webpack",
     "preview:html": "node scripts/preview.cjs",
     "start": "electron .",
+    "pack:portable": "npm run build && node scripts/pack.cjs --portable",
     "pack:win": "npm run build && node scripts/pack.cjs",
     "test": "node --test tests.cjs"
   },
@@ -21,6 +22,7 @@
   "devDependencies": {
     "@electron/get": "^5.0.0",
     "electron": "45.7.0",
-    "extract-zip": "2.0.1"
+    "extract-zip": "2.0.1",
+    "resedit": "3.1.1"
   }
 }

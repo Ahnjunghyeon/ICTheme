@@ -3,7 +3,7 @@ const path=require('node:path')
 
 const loginFlag='--muhan-login'
 
-function startupShortcut({appData,root,executable,appDirectory,nodeExecutable,shell}){
+function startupShortcut({appData,root,executable,appDirectory,nodeExecutable,shell,icon}){
   const directory=path.join(appData,'Microsoft','Windows','Start Menu','Programs','Startup')
   const file=path.join(directory,'Muhanseong.lnk')
   const script=path.join(root,'scripts','dev.cjs')
@@ -22,6 +22,7 @@ function startupShortcut({appData,root,executable,appDirectory,nodeExecutable,sh
     if(appDirectory)args='"'+appDirectory+'" '+args
     if(!executable)args='"'+script+'" '+args
     const options={target,args,cwd:root,description:'무한성 창호 런처'}
+    if(icon&&fs.existsSync(icon))Object.assign(options,{icon,iconIndex:0})
     if(!shell.writeShortcutLink(file,'create',options)||!registered()){
       throw Error('Windows 시작 폴더에 무한성 바로가기를 등록하지 못했습니다.')
     }
