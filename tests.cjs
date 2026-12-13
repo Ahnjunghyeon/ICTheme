@@ -539,10 +539,11 @@ test('login keeps the user background and explicit wallpaper actions leave the d
     getPath:()=>home, setPath(){},setName(){},setAppUserModelId(){},
     whenReady:()=>Promise.resolve(),requestSingleInstanceLock:()=>true,
   })
+  const effects=[]
   class Window extends EventEmitter{
     constructor(){
       super()
-      this.webContents=Object.assign(new EventEmitter(),{mainFrame:{},setWindowOpenHandler(){},send(){}})
+      this.webContents=Object.assign(new EventEmitter(),{mainFrame:{},setWindowOpenHandler(){},send(channel,value){if(channel==='music:effect')effects.push(value)}})
       windows.push(this)
     }
     loadFile(file){this.file=file;this.view='audio';return Promise.resolve()}
@@ -647,7 +648,14 @@ test('login keeps the user background and explicit wallpaper actions leave the d
   assert.equal(synced.sound,true)
   assert.equal(synced.effectVolume,33)
   assert.equal(synced.musicVolume,5)
+  const shortcut=path.join(home,'Demo.lnk')
+  fs.writeFileSync(shortcut,'')
+  assert.ok(!(await request(dock,'drop',3,shortcut,1)).error)
+  assert.ok(!(await request(dock,'slot',3)).error)
+  assert.deepEqual(effects,[33])
   await request(popup,'appearance','sound',false)
+  assert.ok(!(await request(dock,'slot',3)).error)
+  assert.deepEqual(effects,[33])
   await request(popup,'appearance','musicVolume',22)
   await request(popup,'musicPlayback',false)
   assert.equal((await request(settings,'read')).data.appearance.musicVolume,22)
@@ -698,7 +706,7 @@ test('background music starts at 160 seconds, fades without changing the saved l
   }
   vm.runInNewContext(fs.readFileSync(file,'utf8'),{
     document:{getElementById:()=>audio},
-    window:{musicPlayer:{listen:handler=>{command=handler},fail:()=>assert.fail()}},
+    window:{musicPlayer:{listen:handler=>{command=handler},listenEffect(){},fail:()=>assert.fail()}},
     requestAnimationFrame:fn=>{tick=fn;return 1},cancelAnimationFrame(){},
   })
   command({enabled:true,volume:15,revision:1})

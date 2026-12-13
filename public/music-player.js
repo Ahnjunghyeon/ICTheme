@@ -42,3 +42,10 @@ window.musicPlayer.listen(command=>{
     if(wanted&&id===revision)window.musicPlayer.fail(id)
   })
 })
+
+const effect=document.getElementById('effect')
+window.musicPlayer.listenEffect(level=>{
+  effect.volume=level/100
+  effect.currentTime=0
+  effect.play().catch(error=>console.warn('비파음 재생 실패',error.message))
+})

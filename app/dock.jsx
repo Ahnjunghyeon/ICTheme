@@ -45,7 +45,7 @@ export function Dock({state,call,preview=false,localPanel=false,togglePanel}){
     reset()
   }
   function click(s,i){
-    if(s&&!s.missing)clickEffect(state.appearance)
+    if(preview&&s&&!s.missing)clickEffect(state.appearance)
     if(s?.kind==='folders'){
       if(preview){togglePanel();return}
     }
@@ -68,7 +68,7 @@ export function Dock({state,call,preview=false,localPanel=false,togglePanel}){
       </button>)}
       {preview||!call?<Lamp/>:<button type="button" className="musicCap" aria-label="배경음악과 효과음 패널"
         aria-expanded={!!state.musicOpen} data-playing={!!state.musicPlaying} title="배경음악과 비파음 조절"
-        onClick={()=>{clickEffect(state.appearance);call('musicPanel')}}>
+        onClick={()=>call('musicPanel')}>
           <span className="musicCapDial" aria-hidden><Music2 strokeWidth={1.65}/></span>
           <span className="musicCapText" aria-hidden>소리</span>
           <span className="musicCapLamp" aria-hidden/>

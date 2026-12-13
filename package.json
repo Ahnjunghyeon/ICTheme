@@ -1,7 +1,7 @@
 {
   "name": "muhanseong-desktop",
   "productName": "Muhanseong",
-  "version": "0.1.26",
+  "version": "0.1.28",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {

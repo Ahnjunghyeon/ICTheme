@@ -40,6 +40,7 @@ const base=dev||'castle://ui'
 let store,tray,quitting=false,changing=false,version=0
 let lastState=null, trayState=null, initialSettings=!loginLaunch, panelRequested=false, panelSession=0
 let musicWindow,musicReady=false,musicPlaying=false,musicRevision=0,musicError="",musicPanelRequested=false,musicPanelBlurredAt=0
+let pendingEffect=false
 let backgroundTask=null, quitPending=false
 let dockAttached=false,dockPlacement=null,dockBoundsKey='',dockAttachError=''
 const profile=()=>store.read().profile==='auto'?detected:store.read().profile
@@ -288,8 +289,48 @@ function musicFailed(win,revision){
   musicRevision++
   musicReady=false
   musicWindow=null
+  pendingEffect=false
   if(!win.isDestroyed())win.destroy()
   publish().catch(console.warn)
+}
+
+function ensureAudioWindow(){
+  if(musicWindow)return
+  const win=new BrowserWindow({show:false,skipTaskbar:true,focusable:false,webPreferences:{
+    preload:path.join(__dirname,'music-preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
+    autoplayPolicy:'no-user-gesture-required',backgroundThrottling:false,
+  }})
+  musicWindow=win
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  win.webContents.on('will-navigate',event=>event.preventDefault())
+  win.webContents.on('render-process-gone',()=>musicFailed(win,musicRevision))
+  win.on('closed',()=>{
+    if(win!==musicWindow)return
+    musicWindow=null
+    musicReady=false
+    musicPlaying=false
+    publish(false).catch(console.warn)
+  })
+  win.loadFile(path.join(assets,'music-player.html')).then(()=>{
+    if(win!==musicWindow||quitting)return
+    musicReady=true
+    sendMusic()
+    if(pendingEffect){
+      pendingEffect=false
+      playDockEffect()
+    }
+  }).catch(()=>musicFailed(win,musicRevision))
+}
+
+function playDockEffect(){
+  const {sound,effectVolume}=store.read().appearance
+  if(!sound||effectVolume===0)return
+  if(!musicReady){
+    pendingEffect=true
+    ensureAudioWindow()
+    return
+  }
+  musicWindow.webContents.send('music:effect',effectVolume)
 }
 
 function musicPlayback(enabled){
@@ -298,28 +339,8 @@ function musicPlayback(enabled){
   musicError=''
   musicPlaying=enabled
   musicRevision++
-  if(enabled&&!musicWindow){
-    const win=new BrowserWindow({show:false,skipTaskbar:true,focusable:false,webPreferences:{
-      preload:path.join(__dirname,'music-preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
-      autoplayPolicy:'no-user-gesture-required',backgroundThrottling:false,
-    }})
-    musicWindow=win
-    win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
-    win.webContents.on('will-navigate',event=>event.preventDefault())
-    win.webContents.on('render-process-gone',()=>musicFailed(win,musicRevision))
-    win.on('closed',()=>{
-      if(win!==musicWindow)return
-      musicWindow=null
-      musicReady=false
-      musicPlaying=false
-      publish(false).catch(console.warn)
-    })
-    win.loadFile(path.join(assets,'music-player.html')).then(()=>{
-      if(win!==musicWindow||quitting)return
-      musicReady=true
-      sendMusic()
-    }).catch(()=>musicFailed(win,musicRevision))
-  }else sendMusic()
+  if(enabled&&!musicWindow)ensureAudioWindow()
+  else sendMusic()
 }
 
 function notice(message){
@@ -449,6 +470,7 @@ async function action(source,name,...args){
   switch(name) {
     case 'musicPanel':
       if(source!=='dock')throw Error('런처에서 배경음악 패널을 열어 주세요.')
+      playDockEffect()
       toggleMusicPanel()
       break
     case 'musicPlayback':
@@ -476,9 +498,12 @@ async function action(source,name,...args){
     case 'slot': {
       const slot=store.get(value)
       if(!slot || await store.missing(slot)) await pick(value,slot?.kind==='dir')
-      else if(slot.kind==='folders')toggleFolders()
-      else if(slot.kind==='settings') settings()
-      else await launch(slot.path)
+      else {
+        if(source==='dock')playDockEffect()
+        if(slot.kind==='folders')toggleFolders()
+        else if(slot.kind==='settings')settings()
+        else await launch(slot.path)
+      }
       break
     }
     default: throw Error('지원하지 않는 작업입니다.')
@@ -511,7 +536,7 @@ async function init(){
   })
   if(initialSettings)settings()
   place()
-  const icon=nativeImage.createFromPath(path.join(assets,'mon.png')).resize({width:32,height:32})
+  const icon=nativeImage.createFromPath(path.join(assets,'mon-tray.png'))
   tray=new Tray(icon)
   tray.setToolTip('무한성 설정')
   tray.on('click',settings)
