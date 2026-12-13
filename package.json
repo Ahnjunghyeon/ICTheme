@@ -1,0 +1,26 @@
+{
+  "name": "muhanseong-desktop",
+  "productName": "Muhanseong",
+  "version": "0.1.18",
+  "private": true,
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.cjs",
+    "build": "next build --webpack",
+    "preview:html": "node scripts/preview.cjs",
+    "start": "electron .",
+    "pack:win": "npm run build && node scripts/pack.cjs",
+    "test": "node --test tests.cjs"
+  },
+  "dependencies": {
+    "lucide-react": "0.577.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@electron/get": "^5.0.0",
+    "electron": "45.7.0",
+    "extract-zip": "2.0.1"
+  }
+}

@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build and packaging output
+/.next/
+/out/
+/release/
+/dist/
+/coverage/
+/preview-build-*/
+*.tsbuildinfo
+
+# Local configuration
+.env*
+!.env.example
+!.env.*.example
+*.local
+
+# Logs and operating system files
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini
